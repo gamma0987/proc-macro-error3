@@ -342,11 +342,7 @@ fn from_compile_error(tokens: TokenStream, fallback_message: String) -> Diagnost
         };
 
         let last = lit.span();
-        let mut msg = lit.to_string();
-
-        // "abc" => abc
-        msg.pop();
-        msg.remove(0);
+        let msg = parse_string_literal(&lit.to_string())?;
 
         Some((
             SpanRange {
@@ -373,4 +369,195 @@ fn from_compile_error(tokens: TokenStream, fallback_message: String) -> Diagnost
     }
 
     res
+}
+
+#[cfg(any(feature = "syn2-error", feature = "syn3-error"))]
+fn parse_string_literal(raw: &str) -> Option<String> {
+    if let Some(rest) = raw.strip_prefix('r') {
+        return parse_raw_string_literal(rest);
+    }
+
+    let inner = raw.strip_prefix('"')?.strip_suffix('"')?;
+    let mut out = String::with_capacity(inner.len());
+    let mut chars = inner.chars().peekable();
+
+    while let Some(ch) = chars.next() {
+        if ch == '"' {
+            return None;
+        }
+        if ch == '\r' {
+            if chars.next() != Some('\n') {
+                return None;
+            }
+            out.push('\n');
+            continue;
+        }
+        if ch != '\\' {
+            out.push(ch);
+            continue;
+        }
+
+        match chars.next()? {
+            'n' => out.push('\n'),
+            'r' => out.push('\r'),
+            't' => out.push('\t'),
+            '\\' => out.push('\\'),
+            '0' => out.push('\0'),
+            '\'' => out.push('\''),
+            '"' => out.push('"'),
+            'x' => {
+                let high = chars.next()?.to_digit(16)?;
+                let low = chars.next()?.to_digit(16)?;
+                let byte = u8::try_from((high << 4) | low).ok()?;
+                if byte > 0x7f {
+                    return None;
+                }
+                out.push(char::from(byte));
+            }
+            'u' => out.push(parse_unicode_escape(&mut chars)?),
+            '\n' => {
+                while matches!(chars.peek(), Some(' ' | '\t' | '\n' | '\r')) {
+                    chars.next();
+                }
+            }
+            '\r' if chars.peek() == Some(&'\n') => {
+                chars.next();
+                while matches!(chars.peek(), Some(' ' | '\t' | '\n' | '\r')) {
+                    chars.next();
+                }
+            }
+            _ => return None,
+        }
+    }
+
+    Some(out)
+}
+
+#[cfg(any(feature = "syn2-error", feature = "syn3-error"))]
+fn parse_raw_string_literal(rest: &str) -> Option<String> {
+    let hashes = rest.bytes().take_while(|&b| b == b'#').count();
+    let rest = rest.get(hashes..)?;
+    let split = rest.len().checked_sub(hashes)?;
+    let head = rest.get(..split)?;
+    let tail = rest.get(split..)?;
+    if !tail.bytes().all(|b| b == b'#') {
+        return None;
+    }
+    let content = head.strip_prefix('"')?.strip_suffix('"')?;
+    if !content.contains('\r') {
+        return Some(content.to_owned());
+    }
+
+    let mut out = String::with_capacity(content.len());
+    let mut chars = content.chars();
+    while let Some(ch) = chars.next() {
+        if ch == '\r' {
+            if chars.next() != Some('\n') {
+                return None;
+            }
+            out.push('\n');
+        } else {
+            out.push(ch);
+        }
+    }
+    Some(out)
+}
+
+#[cfg(any(feature = "syn2-error", feature = "syn3-error"))]
+fn parse_unicode_escape(chars: &mut impl Iterator<Item = char>) -> Option<char> {
+    if chars.next()? != '{' {
+        return None;
+    }
+
+    let mut value = 0u32;
+    let mut digits = 0usize;
+
+    loop {
+        match chars.next()? {
+            '}' => break,
+            '_' if digits > 0 => {}
+            ch => {
+                let digit = ch.to_digit(16)?;
+                digits += 1;
+                if digits > 6 {
+                    return None;
+                }
+                value = (value << 4) | digit;
+            }
+        }
+    }
+
+    if digits == 0 {
+        return None;
+    }
+
+    char::from_u32(value)
+}
+
+#[cfg(all(test, any(feature = "syn2-error", feature = "syn3-error")))]
+mod tests {
+    use super::{from_compile_error, parse_string_literal, Diagnostic, Level};
+    use proc_macro2::Span;
+    use quote::{quote, ToTokens};
+
+    #[cfg(feature = "syn3-error")]
+    #[test]
+    fn syn3_error_preserves_escaped_characters() {
+        let msg = "expected \"identifier\", found \"literal\"\npath: C:\\dir\\file\t\r\0\x1b";
+        let err = syn3::Error::new(Span::call_site(), msg);
+        let diag = Diagnostic::from(err);
+        let expected = Diagnostic::spanned(Span::call_site(), Level::Error, msg.to_owned());
+
+        assert_eq!(diag.message(), msg);
+        assert_eq!(
+            diag.to_token_stream().to_string(),
+            expected.to_token_stream().to_string()
+        );
+    }
+
+    #[cfg(feature = "syn3-error")]
+    #[test]
+    fn syn3_combined_errors_preserve_escaped_children() {
+        let mut main = syn3::Error::new(Span::call_site(), "invalid \"outer\" value");
+        let child = syn3::Error::new(Span::call_site(), "child \"inner\" note\nsecond line");
+        main.combine(child);
+
+        let diag = Diagnostic::from(main);
+        assert_eq!(diag.message(), "invalid \"outer\" value");
+        assert_eq!(diag.children.len(), 1);
+        assert_eq!(diag.children[0].1, "child \"inner\" note\nsecond line");
+    }
+
+    #[cfg(feature = "syn2-error")]
+    #[test]
+    fn syn2_error_preserves_escaped_characters() {
+        let msg = "expected \"identifier\", found \"literal\"\npath: C:\\dir\\file";
+        let err = syn2::Error::new(Span::call_site(), msg);
+        let diag = Diagnostic::from(err);
+        let expected = Diagnostic::spanned(Span::call_site(), Level::Error, msg.to_owned());
+
+        assert_eq!(diag.message(), msg);
+        assert_eq!(
+            diag.to_token_stream().to_string(),
+            expected.to_token_stream().to_string()
+        );
+    }
+
+    #[test]
+    fn compile_error_handles_raw_and_malformed_literals() {
+        let raw_tokens = quote!(::core::compile_error! { r#"expected "raw" text"# });
+        let raw_diag = from_compile_error(raw_tokens, "fallback".to_owned());
+        assert_eq!(raw_diag.message(), "expected \"raw\" text");
+
+        let integer_tokens = quote!(::core::compile_error! { 0 });
+        let fallback_diag = from_compile_error(integer_tokens, "fallback".to_owned());
+        assert_eq!(fallback_diag.message(), "fallback");
+
+        assert_eq!(
+            parse_string_literal("\"hello \\u{0041_}\\\n   world\"").as_deref(),
+            Some("hello Aworld")
+        );
+        assert_eq!(parse_string_literal("r#\"incomplete"), None);
+        assert_eq!(parse_string_literal("\"\\x80\""), None);
+    }
 }
