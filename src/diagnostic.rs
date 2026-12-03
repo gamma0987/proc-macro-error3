@@ -294,209 +294,95 @@ impl SuggestionKind {
 #[cfg(feature = "syn2-error")]
 impl From<syn2::Error> for Diagnostic {
     fn from(err: syn2::Error) -> Self {
-        let tokens = err.to_compile_error();
-        from_compile_error(tokens, err.to_string())
+        let fallback = err.to_string();
+        from_syn_errors(
+            err.into_iter()
+                .map(|e| (e.to_compile_error(), e.to_string())),
+            fallback,
+        )
     }
 }
 
 #[cfg(feature = "syn3-error")]
 impl From<syn3::Error> for Diagnostic {
     fn from(err: syn3::Error) -> Self {
-        let tokens = err.to_compile_error();
-        from_compile_error(tokens, err.to_string())
+        let fallback = err.to_string();
+        from_syn_errors(
+            err.into_iter()
+                .map(|e| (e.to_compile_error(), e.to_string())),
+            fallback,
+        )
     }
 }
 
 #[cfg(any(feature = "syn2-error", feature = "syn3-error"))]
-fn from_compile_error(tokens: TokenStream, fallback_message: String) -> Diagnostic {
+fn compile_error_span_range(tokens: TokenStream) -> Option<SpanRange> {
     use proc_macro2::{Delimiter, TokenTree};
 
-    fn gut_error(ts: &mut impl Iterator<Item = TokenTree>) -> Option<(SpanRange, String)> {
-        let start_span = ts.next()?.span();
+    let mut ts = tokens.into_iter();
+    let first = ts.next()?.span();
 
-        // Skip `:: core : compile_error !`
-        for _ in 0..6 {
-            ts.next()?;
-        }
-
-        let group = match ts.next()? {
-            TokenTree::Group(group) => group,
-            _ => return None,
-        };
-
-        // Currently `syn` builds `compile_error!` invocations
-        // exclusively in `ident{"..."}` (braced) form which is not
-        // followed by `;` (semicolon).
-        //
-        // But if it changes to `ident("...");` (parenthesized)
-        // or `ident["..."];` (bracketed) form,
-        // we will need to skip the `;` as well.
-        // Highly unlikely, but better safe than sorry.
-        if group.delimiter() == Delimiter::Parenthesis || group.delimiter() == Delimiter::Bracket {
-            ts.next()?;
-        }
-
-        let lit = match group.stream().into_iter().next()? {
-            TokenTree::Literal(lit) => lit,
-            _ => return None,
-        };
-
-        let last = lit.span();
-        let msg = parse_string_literal(&lit.to_string())?;
-
-        Some((
-            SpanRange {
-                first: start_span,
-                last,
-            },
-            msg,
-        ))
+    // Skip `:: core : compile_error !`
+    for _ in 0..6 {
+        ts.next()?;
     }
 
-    let mut ts = tokens.into_iter();
-
-    let (span_range, msg) = match gut_error(&mut ts) {
-        Some(parsed) => parsed,
-        None => {
-            return Diagnostic::new(Level::Error, fallback_message);
-        }
+    let group = match ts.next()? {
+        TokenTree::Group(group) => group,
+        _ => return None,
     };
 
-    let mut res = Diagnostic::spanned_range(span_range, Level::Error, msg);
+    // Currently `syn` builds `compile_error!` invocations
+    // exclusively in `ident{"..."}` (braced) form which is not
+    // followed by `;` (semicolon).
+    //
+    // But if it changes to `ident("...");` (parenthesized)
+    // or `ident["..."];` (bracketed) form,
+    // we will need to skip the `;` as well.
+    // Highly unlikely, but better safe than sorry.
+    if group.delimiter() == Delimiter::Parenthesis || group.delimiter() == Delimiter::Bracket {
+        ts.next()?;
+    }
 
-    while let Some((span_range, msg)) = gut_error(&mut ts) {
-        res = res.span_range_error(span_range, msg);
+    let lit = match group.stream().into_iter().next()? {
+        TokenTree::Literal(lit) => lit,
+        _ => return None,
+    };
+
+    Some(SpanRange {
+        first,
+        last: lit.span(),
+    })
+}
+
+#[cfg(any(feature = "syn2-error", feature = "syn3-error"))]
+fn from_syn_errors(
+    errors: impl IntoIterator<Item = (TokenStream, String)>,
+    fallback_message: String,
+) -> Diagnostic {
+    let mut errors = errors.into_iter();
+    let Some((tokens, msg)) = errors.next() else {
+        return Diagnostic::new(Level::Error, fallback_message);
+    };
+
+    let mut res = match compile_error_span_range(tokens) {
+        Some(span_range) => Diagnostic::spanned_range(span_range, Level::Error, msg),
+        None => Diagnostic::new(Level::Error, msg),
+    };
+
+    for (tokens, msg) in errors {
+        res = match compile_error_span_range(tokens) {
+            Some(span_range) => res.span_range_error(span_range, msg),
+            None => res.error(Span::call_site(), msg),
+        };
     }
 
     res
 }
 
-#[cfg(any(feature = "syn2-error", feature = "syn3-error"))]
-fn parse_string_literal(raw: &str) -> Option<String> {
-    if let Some(rest) = raw.strip_prefix('r') {
-        return parse_raw_string_literal(rest);
-    }
-
-    let inner = raw.strip_prefix('"')?.strip_suffix('"')?;
-    let mut out = String::with_capacity(inner.len());
-    let mut chars = inner.chars().peekable();
-
-    while let Some(ch) = chars.next() {
-        if ch == '"' {
-            return None;
-        }
-        if ch == '\r' {
-            if chars.next() != Some('\n') {
-                return None;
-            }
-            out.push('\n');
-            continue;
-        }
-        if ch != '\\' {
-            out.push(ch);
-            continue;
-        }
-
-        match chars.next()? {
-            'n' => out.push('\n'),
-            'r' => out.push('\r'),
-            't' => out.push('\t'),
-            '\\' => out.push('\\'),
-            '0' => out.push('\0'),
-            '\'' => out.push('\''),
-            '"' => out.push('"'),
-            'x' => {
-                let high = chars.next()?.to_digit(16)?;
-                let low = chars.next()?.to_digit(16)?;
-                let byte = u8::try_from((high << 4) | low).ok()?;
-                if byte > 0x7f {
-                    return None;
-                }
-                out.push(char::from(byte));
-            }
-            'u' => out.push(parse_unicode_escape(&mut chars)?),
-            '\n' => {
-                while matches!(chars.peek(), Some(' ' | '\t' | '\n' | '\r')) {
-                    chars.next();
-                }
-            }
-            '\r' if chars.peek() == Some(&'\n') => {
-                chars.next();
-                while matches!(chars.peek(), Some(' ' | '\t' | '\n' | '\r')) {
-                    chars.next();
-                }
-            }
-            _ => return None,
-        }
-    }
-
-    Some(out)
-}
-
-#[cfg(any(feature = "syn2-error", feature = "syn3-error"))]
-fn parse_raw_string_literal(rest: &str) -> Option<String> {
-    let hashes = rest.bytes().take_while(|&b| b == b'#').count();
-    let rest = rest.get(hashes..)?;
-    let split = rest.len().checked_sub(hashes)?;
-    let head = rest.get(..split)?;
-    let tail = rest.get(split..)?;
-    if !tail.bytes().all(|b| b == b'#') {
-        return None;
-    }
-    let content = head.strip_prefix('"')?.strip_suffix('"')?;
-    if !content.contains('\r') {
-        return Some(content.to_owned());
-    }
-
-    let mut out = String::with_capacity(content.len());
-    let mut chars = content.chars();
-    while let Some(ch) = chars.next() {
-        if ch == '\r' {
-            if chars.next() != Some('\n') {
-                return None;
-            }
-            out.push('\n');
-        } else {
-            out.push(ch);
-        }
-    }
-    Some(out)
-}
-
-#[cfg(any(feature = "syn2-error", feature = "syn3-error"))]
-fn parse_unicode_escape(chars: &mut impl Iterator<Item = char>) -> Option<char> {
-    if chars.next()? != '{' {
-        return None;
-    }
-
-    let mut value = 0u32;
-    let mut digits = 0usize;
-
-    loop {
-        match chars.next()? {
-            '}' => break,
-            '_' if digits > 0 => {}
-            ch => {
-                let digit = ch.to_digit(16)?;
-                digits += 1;
-                if digits > 6 {
-                    return None;
-                }
-                value = (value << 4) | digit;
-            }
-        }
-    }
-
-    if digits == 0 {
-        return None;
-    }
-
-    char::from_u32(value)
-}
-
 #[cfg(all(test, any(feature = "syn2-error", feature = "syn3-error")))]
 mod tests {
-    use super::{from_compile_error, parse_string_literal, Diagnostic, Level};
+    use super::{from_syn_errors, Diagnostic, Level};
     use proc_macro2::Span;
     use quote::{quote, ToTokens};
 
@@ -544,20 +430,15 @@ mod tests {
     }
 
     #[test]
-    fn compile_error_handles_raw_and_malformed_literals() {
-        let raw_tokens = quote!(::core::compile_error! { r#"expected "raw" text"# });
-        let raw_diag = from_compile_error(raw_tokens, "fallback".to_owned());
-        assert_eq!(raw_diag.message(), "expected \"raw\" text");
+    fn syn_errors_fallback_on_empty_or_malformed_tokens() {
+        let empty_diag = from_syn_errors(std::iter::empty(), "fallback".to_owned());
+        assert_eq!(empty_diag.message(), "fallback");
 
         let integer_tokens = quote!(::core::compile_error! { 0 });
-        let fallback_diag = from_compile_error(integer_tokens, "fallback".to_owned());
-        assert_eq!(fallback_diag.message(), "fallback");
-
-        assert_eq!(
-            parse_string_literal("\"hello \\u{0041_}\\\n   world\"").as_deref(),
-            Some("hello Aworld")
+        let fallback_diag = from_syn_errors(
+            std::iter::once((integer_tokens, "direct message".to_owned())),
+            "fallback".to_owned(),
         );
-        assert_eq!(parse_string_literal("r#\"incomplete"), None);
-        assert_eq!(parse_string_literal("\"\\x80\""), None);
+        assert_eq!(fallback_diag.message(), "direct message");
     }
 }
