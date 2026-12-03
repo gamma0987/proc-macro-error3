@@ -294,83 +294,151 @@ impl SuggestionKind {
 #[cfg(feature = "syn2-error")]
 impl From<syn2::Error> for Diagnostic {
     fn from(err: syn2::Error) -> Self {
-        let tokens = err.to_compile_error();
-        from_compile_error(tokens, err.to_string())
+        let fallback = err.to_string();
+        from_syn_errors(
+            err.into_iter()
+                .map(|e| (e.to_compile_error(), e.to_string())),
+            fallback,
+        )
     }
 }
 
 #[cfg(feature = "syn3-error")]
 impl From<syn3::Error> for Diagnostic {
     fn from(err: syn3::Error) -> Self {
-        let tokens = err.to_compile_error();
-        from_compile_error(tokens, err.to_string())
+        let fallback = err.to_string();
+        from_syn_errors(
+            err.into_iter()
+                .map(|e| (e.to_compile_error(), e.to_string())),
+            fallback,
+        )
     }
 }
 
 #[cfg(any(feature = "syn2-error", feature = "syn3-error"))]
-fn from_compile_error(tokens: TokenStream, fallback_message: String) -> Diagnostic {
+fn compile_error_span_range(tokens: TokenStream) -> Option<SpanRange> {
     use proc_macro2::{Delimiter, TokenTree};
 
-    fn gut_error(ts: &mut impl Iterator<Item = TokenTree>) -> Option<(SpanRange, String)> {
-        let start_span = ts.next()?.span();
+    let mut ts = tokens.into_iter();
+    let first = ts.next()?.span();
 
-        // Skip `:: core : compile_error !`
-        for _ in 0..6 {
-            ts.next()?;
-        }
-
-        let group = match ts.next()? {
-            TokenTree::Group(group) => group,
-            _ => return None,
-        };
-
-        // Currently `syn` builds `compile_error!` invocations
-        // exclusively in `ident{"..."}` (braced) form which is not
-        // followed by `;` (semicolon).
-        //
-        // But if it changes to `ident("...");` (parenthesized)
-        // or `ident["..."];` (bracketed) form,
-        // we will need to skip the `;` as well.
-        // Highly unlikely, but better safe than sorry.
-        if group.delimiter() == Delimiter::Parenthesis || group.delimiter() == Delimiter::Bracket {
-            ts.next()?;
-        }
-
-        let lit = match group.stream().into_iter().next()? {
-            TokenTree::Literal(lit) => lit,
-            _ => return None,
-        };
-
-        let last = lit.span();
-        let mut msg = lit.to_string();
-
-        // "abc" => abc
-        msg.pop();
-        msg.remove(0);
-
-        Some((
-            SpanRange {
-                first: start_span,
-                last,
-            },
-            msg,
-        ))
+    // Skip `:: core : compile_error !`
+    for _ in 0..6 {
+        ts.next()?;
     }
 
-    let mut ts = tokens.into_iter();
-
-    let (span_range, msg) = match gut_error(&mut ts) {
-        Some(parsed) => parsed,
-        None => {
-            return Diagnostic::new(Level::Error, fallback_message);
-        }
+    let group = match ts.next()? {
+        TokenTree::Group(group) => group,
+        _ => return None,
     };
 
-    let mut res = Diagnostic::spanned_range(span_range, Level::Error, msg);
+    // Currently `syn` builds `compile_error!` invocations
+    // exclusively in `ident{"..."}` (braced) form which is not
+    // followed by `;` (semicolon).
+    //
+    // But if it changes to `ident("...");` (parenthesized)
+    // or `ident["..."];` (bracketed) form,
+    // we will need to skip the `;` as well.
+    // Highly unlikely, but better safe than sorry.
+    if group.delimiter() == Delimiter::Parenthesis || group.delimiter() == Delimiter::Bracket {
+        ts.next()?;
+    }
 
-    while let Some((span_range, msg)) = gut_error(&mut ts) {
-        res = res.span_range_error(span_range, msg);
+    let lit = match group.stream().into_iter().next()? {
+        TokenTree::Literal(lit) => lit,
+        _ => return None,
+    };
+
+    Some(SpanRange {
+        first,
+        last: lit.span(),
+    })
+}
+
+#[cfg(any(feature = "syn2-error", feature = "syn3-error"))]
+fn from_syn_errors(
+    errors: impl IntoIterator<Item = (TokenStream, String)>,
+    fallback_message: String,
+) -> Diagnostic {
+    let mut errors = errors.into_iter();
+    let Some((tokens, msg)) = errors.next() else {
+        return Diagnostic::new(Level::Error, fallback_message);
+    };
+
+    let mut res = match compile_error_span_range(tokens) {
+        Some(span_range) => Diagnostic::spanned_range(span_range, Level::Error, msg),
+        None => Diagnostic::new(Level::Error, msg),
+    };
+
+    for (tokens, msg) in errors {
+        res = match compile_error_span_range(tokens) {
+            Some(span_range) => res.span_range_error(span_range, msg),
+            None => res.error(Span::call_site(), msg),
+        };
     }
 
     res
+}
+
+#[cfg(all(test, any(feature = "syn2-error", feature = "syn3-error")))]
+mod tests {
+    use super::{from_syn_errors, Diagnostic, Level};
+    use proc_macro2::Span;
+    use quote::{quote, ToTokens};
+
+    #[cfg(feature = "syn3-error")]
+    #[test]
+    fn syn3_error_preserves_escaped_characters() {
+        let msg = "expected \"identifier\", found \"literal\"\npath: C:\\dir\\file\t\r\0\x1b";
+        let err = syn3::Error::new(Span::call_site(), msg);
+        let diag = Diagnostic::from(err);
+        let expected = Diagnostic::spanned(Span::call_site(), Level::Error, msg.to_owned());
+
+        assert_eq!(diag.message(), msg);
+        assert_eq!(
+            diag.to_token_stream().to_string(),
+            expected.to_token_stream().to_string()
+        );
+    }
+
+    #[cfg(feature = "syn3-error")]
+    #[test]
+    fn syn3_combined_errors_preserve_escaped_children() {
+        let mut main = syn3::Error::new(Span::call_site(), "invalid \"outer\" value");
+        let child = syn3::Error::new(Span::call_site(), "child \"inner\" note\nsecond line");
+        main.combine(child);
+
+        let diag = Diagnostic::from(main);
+        assert_eq!(diag.message(), "invalid \"outer\" value");
+        assert_eq!(diag.children.len(), 1);
+        assert_eq!(diag.children[0].1, "child \"inner\" note\nsecond line");
+    }
+
+    #[cfg(feature = "syn2-error")]
+    #[test]
+    fn syn2_error_preserves_escaped_characters() {
+        let msg = "expected \"identifier\", found \"literal\"\npath: C:\\dir\\file";
+        let err = syn2::Error::new(Span::call_site(), msg);
+        let diag = Diagnostic::from(err);
+        let expected = Diagnostic::spanned(Span::call_site(), Level::Error, msg.to_owned());
+
+        assert_eq!(diag.message(), msg);
+        assert_eq!(
+            diag.to_token_stream().to_string(),
+            expected.to_token_stream().to_string()
+        );
+    }
+
+    #[test]
+    fn syn_errors_fallback_on_empty_or_malformed_tokens() {
+        let empty_diag = from_syn_errors(std::iter::empty(), "fallback".to_owned());
+        assert_eq!(empty_diag.message(), "fallback");
+
+        let integer_tokens = quote!(::core::compile_error! { 0 });
+        let fallback_diag = from_syn_errors(
+            std::iter::once((integer_tokens, "direct message".to_owned())),
+            "fallback".to_owned(),
+        );
+        assert_eq!(fallback_diag.message(), "direct message");
+    }
 }
