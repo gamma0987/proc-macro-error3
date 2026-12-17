@@ -373,7 +373,7 @@ fn from_syn_errors(
     for (tokens, msg) in errors {
         res = match compile_error_span_range(tokens) {
             Some(span_range) => res.span_range_error(span_range, msg),
-            None => res.error(Span::call_site(), msg),
+            None => res.span_error(Span::call_site(), msg),
         };
     }
 

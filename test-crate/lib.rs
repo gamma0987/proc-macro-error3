@@ -290,13 +290,21 @@ pub fn explicit_span_range(input: proc_macro::TokenStream) -> proc_macro::TokenS
 #[proc_macro]
 #[proc_macro_error]
 pub fn children_messages(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
-    let mut spans = input.into_iter().step_by(2).map(|s| s.span());
-    diagnostic!(spans.next().unwrap(), Level::Error, "main macro message")
-        .span_error(spans.next().unwrap().into(), "child message".into())
+    let mut tokens = input.into_iter();
+    let one = tokens.next().unwrap().span();
+    let _ = tokens.next().unwrap();
+    let two = tokens.next().unwrap().span();
+    let _ = tokens.next().unwrap();
+    let three = tokens.next().unwrap().span();
+    let _ = tokens.next().unwrap();
+    let rest: proc_macro2::TokenStream = tokens.collect::<proc_macro::TokenStream>().into();
+
+    diagnostic!(one, Level::Error, "main macro message")
+        .span_error(two.into(), "child message".into())
         .emit();
 
-    let mut main = syn::Error::new(spans.next().unwrap().into(), "main syn::Error");
-    let child = syn::Error::new(spans.next().unwrap().into(), "child syn::Error");
+    let mut main = syn::Error::new(three.into(), "main syn::Error");
+    let child = syn::Error::new_spanned(rest, "child \"syn::Error\"");
     main.combine(child);
     Diagnostic::from(main).abort()
 }
