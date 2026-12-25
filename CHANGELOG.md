@@ -23,6 +23,14 @@ This project adheres to
 
 # Unreleased
 
+### Changed
+
+- ([#6]): Bump MSRV to 1.71.0
+- MSRV increases are no longer considered a breaking change and are released in
+  a minor version.
+
+[#6]: (https://github.com/gamma0987/proc-macro-error3/issues/6)
+
 # v3.1.1 (2026-08-30)
 
 - ([#16]): Exclude some files from published crates. Thanks to @musicinmybrain

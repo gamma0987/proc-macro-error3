@@ -25,6 +25,7 @@
 > - Supports `syn` v2 and `syn` v3 error conversion behind explicit Cargo
 >   features. `syn3-error` is enabled by default; `syn2-error` is available for
 >   crates that still parse with `syn` 2.
+> - Raised the MSRV to `1.71.0`.
 > - The changelog contains all notable changes
 
 # Makes error reporting in procedural macros nice and easy
@@ -66,7 +67,7 @@ The legacy `syn-error` feature remains available as an alias for `syn3-error`.
 Disable default features entirely if you do not need any `syn::Error` conversion
 support.
 
-_Supports rustc 1.61 and up_
+_Supports rustc 1.71 and up_
 
 [Documentation and guide][guide]
 
@@ -216,11 +217,10 @@ pub fn make_answer(input: TokenStream) -> TokenStream {
 
 ## MSRV policy
 
-The MSRV is currently `1.61`, and this is considered a breaking change to
-increase.
+The MSRV is currently `1.71`. Increasing it is not considered a breaking change,
+but it only happens in a minor release, never in a patch release.
 
-However, if an existing dependency requires a higher MSRV without a semver
-breaking update, this may be raised.
+The MSRV generally follows the requirements of `syn`, `quote` and `proc-macro2`.
 
 ## Motivation
 

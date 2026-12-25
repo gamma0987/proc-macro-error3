@@ -2,7 +2,7 @@
 name = "proc-macro-error3"
 version = "3.1.1"
 edition = "2021"
-rust-version = "1.61"
+rust-version = "1.71"
 description = "Almost drop-in replacement to panics in proc-macros"
 repository = "https://github.com/gamma0987/proc-macro-error3"
 license = "MIT OR Apache-2.0"
