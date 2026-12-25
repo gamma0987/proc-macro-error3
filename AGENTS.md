@@ -87,5 +87,4 @@ just test-all           # everything above that tests
 
 ## Notes
 
-- CI does not run `just test-features` or `just test-doc`. Run them after
-  changing features or docs.
+- CI does not run `just test-doc`. Run it after changing docs.
