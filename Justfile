@@ -113,13 +113,13 @@ test-doc:
     DOCS_RS=1 cargo test --doc
     DOCS_RS=1 cargo +nightly test --features nightly --doc
 
-# Check supported syn feature combinations (Uses: 'cargo')
+# Test supported syn feature combinations (Uses: 'cargo')
 [group('test')]
 test-features:
     cargo check -p proc-macro-error3 --lib --no-default-features
-    cargo check -p proc-macro-error3 --lib --no-default-features --features syn2-error
-    cargo check -p proc-macro-error3 --lib --no-default-features --features syn3-error
-    cargo check -p proc-macro-error3 --lib --no-default-features --features syn2-error,syn3-error
+    cargo test -p proc-macro-error3 --lib --no-default-features --features syn2-error
+    cargo test -p proc-macro-error3 --lib --no-default-features --features syn3-error
+    cargo test -p proc-macro-error3 --lib --no-default-features --features syn2-error,syn3-error
     DOCS_RS=1 cargo test -p proc-macro-error3 --doc --no-default-features --features syn2-error
     DOCS_RS=1 cargo test -p proc-macro-error3 --doc --no-default-features --features syn3-error
     DOCS_RS=1 cargo test -p proc-macro-error3 --doc --no-default-features --features syn2-error,syn3-error

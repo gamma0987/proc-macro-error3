@@ -316,73 +316,41 @@ impl From<syn3::Error> for Diagnostic {
 }
 
 #[cfg(any(feature = "syn2-error", feature = "syn3-error"))]
-fn compile_error_span_range(tokens: TokenStream) -> Option<SpanRange> {
-    use proc_macro2::{Delimiter, TokenTree};
-
-    let mut ts = tokens.into_iter();
-    let first = ts.next()?.span();
-
-    // Skip `:: core : compile_error !`
-    for _ in 0..6 {
-        ts.next()?;
-    }
-
-    let TokenTree::Group(group) = ts.next()? else {
-        return None;
-    };
-
-    // Currently `syn` builds `compile_error!` invocations
-    // exclusively in `ident{"..."}` (braced) form which is not
-    // followed by `;` (semicolon).
-    //
-    // But if it changes to `ident("...");` (parenthesized)
-    // or `ident["..."];` (bracketed) form,
-    // we will need to skip the `;` as well.
-    // Highly unlikely, but better safe than sorry.
-    if group.delimiter() == Delimiter::Parenthesis || group.delimiter() == Delimiter::Bracket {
-        ts.next()?;
-    }
-
-    let TokenTree::Literal(lit) = group.stream().into_iter().next()? else {
-        return None;
-    };
-
-    Some(SpanRange {
-        first,
-        last: lit.span(),
-    })
-}
-
-#[cfg(any(feature = "syn2-error", feature = "syn3-error"))]
 fn from_syn_errors(
     errors: impl IntoIterator<Item = (TokenStream, String)>,
     fallback_message: String,
 ) -> Diagnostic {
-    let mut errors = errors.into_iter();
-    let Some((tokens, msg)) = errors.next() else {
+    // `syn` puts the start span of an error on the first token and the end span on
+    // the last one. `syn::Error::span` can't replace them because on stable it
+    // returns only the start.
+    let mut errors = errors
+        .into_iter()
+        .map(|(tokens, msg)| (SpanRange::from_tokens(&tokens), msg));
+
+    let Some((span_range, msg)) = errors.next() else {
         return Diagnostic::new(Level::Error, fallback_message);
     };
 
-    let mut res = match compile_error_span_range(tokens) {
-        Some(span_range) => Diagnostic::spanned_range(span_range, Level::Error, msg),
-        None => Diagnostic::new(Level::Error, msg),
-    };
-
-    for (tokens, msg) in errors {
-        res = match compile_error_span_range(tokens) {
-            Some(span_range) => res.span_range_error(span_range, msg),
-            None => res.span_error(Span::call_site(), msg),
-        };
-    }
-
-    res
+    errors.fold(
+        Diagnostic::spanned_range(span_range, Level::Error, msg),
+        |diag, (span_range, msg)| diag.span_range_error(span_range, msg),
+    )
 }
 
 #[cfg(all(test, any(feature = "syn2-error", feature = "syn3-error")))]
 mod tests {
-    use super::{from_syn_errors, Diagnostic, Level};
-    use proc_macro2::Span;
-    use quote::{quote, ToTokens};
+    mod helpers {
+        use super::*;
+
+        pub fn byte_ranges(span_range: SpanRange) -> (Range<usize>, Range<usize>) {
+            (span_range.first.byte_range(), span_range.last.byte_range())
+        }
+    }
+
+    use super::{from_syn_errors, Diagnostic, Level, SpanRange};
+    use proc_macro2::{Span, TokenStream};
+    use quote::{quote_spanned, ToTokens};
+    use std::ops::Range;
 
     #[cfg(feature = "syn3-error")]
     #[test]
@@ -428,15 +396,41 @@ mod tests {
     }
 
     #[test]
-    fn syn_errors_fallback_on_empty_or_malformed_tokens() {
-        let empty_diag = from_syn_errors(std::iter::empty(), "fallback".to_owned());
-        assert_eq!(empty_diag.message(), "fallback");
+    fn syn_errors_without_items_use_fallback_message_at_call_site() {
+        let diag = from_syn_errors(std::iter::empty(), "fallback".to_owned());
 
-        let integer_tokens = quote!(::core::compile_error! { 0 });
-        let fallback_diag = from_syn_errors(
-            std::iter::once((integer_tokens, "direct message".to_owned())),
+        assert_eq!(diag.message(), "fallback");
+        assert!(diag.children.is_empty());
+        assert_eq!(
+            helpers::byte_ranges(diag.span_range),
+            helpers::byte_ranges(SpanRange::call_site())
+        );
+    }
+
+    #[test]
+    fn syn_errors_keep_both_ends_of_the_range_for_any_prefix() {
+        let source: TokenStream = "macro_name one two three four".parse().unwrap();
+        let spans: Vec<Span> = source.into_iter().skip(1).map(|tt| tt.span()).collect();
+
+        let main_end = quote_spanned!(spans[1]=> { "main" });
+        let main = quote_spanned!(spans[0]=> compile_error! #main_end);
+        let child_end = quote_spanned!(spans[3]=> { "child" });
+        let child = quote_spanned!(spans[2]=> ::core::macros::compile_error! #child_end);
+
+        let diag = from_syn_errors(
+            [
+                (main, "main message".to_owned()),
+                (child, "child message".to_owned()),
+            ],
             "fallback".to_owned(),
         );
-        assert_eq!(fallback_diag.message(), "direct message");
+
+        assert_eq!(diag.message(), "main message");
+        assert_eq!(helpers::byte_ranges(diag.span_range), (11..14, 15..18));
+
+        assert_eq!(diag.children.len(), 1);
+        let (span_range, msg) = &diag.children[0];
+        assert_eq!(msg, "child message");
+        assert_eq!(helpers::byte_ranges(*span_range), (19..24, 25..29));
     }
 }

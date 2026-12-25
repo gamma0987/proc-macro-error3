@@ -40,6 +40,7 @@ syn2 = { package = "syn", version = "2.0.46", default-features = false, optional
 syn3 = { package = "syn", version = "3", default-features = false, optional = true }
 
 [dev-dependencies]
+proc-macro2 = { workspace = true, features = ["span-locations"] }
 syn3 = { package = "syn", version = "3", features = ["full"] }
 test-crate = { path = "./test-crate" }
 trybuild = { version = "1.0.99", features = ["diff"] }

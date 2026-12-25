@@ -116,3 +116,16 @@ jobs:
         with:
           cache-bin: false
       - run: cargo test --features __ui_tests ui
+
+  test-features:
+    name: Test syn feature combinations
+    runs-on: ubuntu-latest
+    needs: [deny, minimal_versions, format, lint]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-bin: false
+      - uses: taiki-e/install-action@just
+      - run: just test-features
