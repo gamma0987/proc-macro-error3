@@ -12,8 +12,3 @@ replace = "version = \"{new_version}\""
 filename = "Cargo.toml"
 search = 'path = "./proc-macro-error-attr", version = "={current_version}"'
 replace = 'path = "./proc-macro-error-attr", version = "={new_version}"'
-
-[[tool.bumpversion.files]]
-filename = "proc-macro-error-attr/Cargo.toml"
-search = "version = \"{current_version}\""
-replace = "version = \"{new_version}\""
