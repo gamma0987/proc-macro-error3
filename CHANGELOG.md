@@ -28,6 +28,8 @@ This project adheres to
 - ([#6]): Bump MSRV to 1.71.0
 - MSRV increases are no longer considered a breaking change and are released in
   a minor version.
+- The span of a `syn::Error` converted to a `Diagnostic` no longer depends on
+  the exact token layout of `syn::Error::to_compile_error()`.
 
 [#6]: (https://github.com/gamma0987/proc-macro-error3/issues/6)
 

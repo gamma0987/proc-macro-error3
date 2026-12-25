@@ -23,17 +23,17 @@ tests/ui-pass/          # trybuild cases that must compile
 | ----------------------------------- | --------------------------------------- | ------------------------------------------------------- |
 | Add a UI test                       | `test-crate/lib.rs`, `tests/ui/`        | Macro, `<name>.rs` calling it, then generated `.stderr` |
 | Add a `#[proc_macro_error]` setting | `proc-macro-error-attr/src/settings.rs` | `tests/ui/unknown_setting.stderr` lists the settings    |
-| Change `syn::Error` conversion      | `src/diagnostic.rs`                     | Parses the tokens of syn's `to_compile_error`           |
+| Change `syn::Error` conversion      | `src/diagnostic.rs`                     | Takes the range from the tokens of `to_compile_error`   |
 
 ## Code Map
 
-| Symbol               | Type     | Location            | Role                                                     |
-| -------------------- | -------- | ------------------- | -------------------------------------------------------- |
-| `entry_point`        | function | `src/lib.rs`        | Wraps each macro, catches aborts, emits collected errors |
-| `check_correctness`  | function | `src/lib.rs`        | Panics when the API is used outside `entry_point`        |
-| `__export`           | module   | `src/lib.rs`        | Support code for the exported macros                     |
-| `Diagnostic`         | struct   | `src/diagnostic.rs` | A single error or warning with its notes and help        |
-| `from_compile_error` | function | `src/diagnostic.rs` | Turns `compile_error!` tokens back into a `Diagnostic`   |
+| Symbol              | Type     | Location            | Role                                                     |
+| ------------------- | -------- | ------------------- | -------------------------------------------------------- |
+| `entry_point`       | function | `src/lib.rs`        | Wraps each macro, catches aborts, emits collected errors |
+| `check_correctness` | function | `src/lib.rs`        | Panics when the API is used outside `entry_point`        |
+| `__export`          | module   | `src/lib.rs`        | Support code for the exported macros                     |
+| `Diagnostic`        | struct   | `src/diagnostic.rs` | A single error or warning with its notes and help        |
+| `from_syn_errors`   | function | `src/diagnostic.rs` | Combines `syn::Error` items into one `Diagnostic`        |
 
 ## Conventions
 
@@ -43,8 +43,8 @@ tests/ui-pass/          # trybuild cases that must compile
 - `src/imp/fallback.rs` (stable) and `src/imp/delegate.rs` (nightly) expose the
   same functions. Change them together. Stable drops warnings.
 - Exported macros refer to crate items through `$crate::` paths.
-- `from_compile_error` falls back to a call-site message on unexpected tokens
-  and never panics.
+- `from_syn_errors` uses only the first and last token spans of syn's
+  `to_compile_error`, never its token layout, and never panics.
 - Settings shared by the crates live in the `[workspace.*]` tables of the root
   `Cargo.toml`.
 - Add new development-only files in the root to `exclude` in `Cargo.toml`, or
