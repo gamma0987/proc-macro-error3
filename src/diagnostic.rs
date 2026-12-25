@@ -319,9 +319,8 @@ fn from_compile_error(tokens: TokenStream, fallback_message: String) -> Diagnost
             ts.next()?;
         }
 
-        let group = match ts.next()? {
-            TokenTree::Group(group) => group,
-            _ => return None,
+        let TokenTree::Group(group) = ts.next()? else {
+            return None;
         };
 
         // Currently `syn` builds `compile_error!` invocations
@@ -336,9 +335,8 @@ fn from_compile_error(tokens: TokenStream, fallback_message: String) -> Diagnost
             ts.next()?;
         }
 
-        let lit = match group.stream().into_iter().next()? {
-            TokenTree::Literal(lit) => lit,
-            _ => return None,
+        let TokenTree::Literal(lit) = group.stream().into_iter().next()? else {
+            return None;
         };
 
         let last = lit.span();
@@ -359,11 +357,8 @@ fn from_compile_error(tokens: TokenStream, fallback_message: String) -> Diagnost
 
     let mut ts = tokens.into_iter();
 
-    let (span_range, msg) = match gut_error(&mut ts) {
-        Some(parsed) => parsed,
-        None => {
-            return Diagnostic::new(Level::Error, fallback_message);
-        }
+    let Some((span_range, msg)) = gut_error(&mut ts) else {
+        return Diagnostic::new(Level::Error, fallback_message);
     };
 
     let mut res = Diagnostic::spanned_range(span_range, Level::Error, msg);

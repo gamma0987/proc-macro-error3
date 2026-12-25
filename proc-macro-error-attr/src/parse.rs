@@ -77,7 +77,7 @@ pub(crate) struct Attribute {
 
 impl Attribute {
     pub(crate) fn path_is_ident(&self, ident: &str) -> bool {
-        self.path.as_ref().map_or(false, |p| *p == ident)
+        self.path.as_ref().is_some_and(|p| *p == ident)
     }
 }
 

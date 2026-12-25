@@ -1,18 +1,18 @@
 [package]
 name = "proc-macro-error-attr3"
-version = "3.1.1"
-edition = "2021"
-rust-version = "1.61"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
 description = "Attribute macro for the proc-macro-error3 crate"
-repository = "https://github.com/gamma0987/proc-macro-error3"
-license = "MIT OR Apache-2.0"
+repository.workspace = true
+license.workspace = true
 
 [lib]
 proc-macro = true
 
 [dependencies]
-proc-macro2 = "1.0.91"
-quote = "1.0.35"
+proc-macro2.workspace = true
+quote.workspace = true
 
-[lints.clippy]
-pedantic = { level = "warn", priority = -1 }
+[lints]
+workspace = true

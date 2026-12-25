@@ -14,7 +14,7 @@ cspell_bin := ```
         echo -n cspell
     fi
     ```
-msrv := '1.61.0'
+msrv := '1.71.0'
 
 # Check and fix format of rust files (Uses: 'cargo +nightly')
 [group('formatting')]
@@ -69,7 +69,7 @@ lint:
 [group('lint')]
 lint-msrv:
     cargo +{{ msrv }} check --package proc-macro-error3 --lib \
-        --no-default-features --features syn2-error
+        --no-default-features --features syn2-error,syn3-error
 
 # Run cargo deny check (Uses: 'cargo-deny')
 [group('dependencies')]
