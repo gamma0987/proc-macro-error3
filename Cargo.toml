@@ -16,6 +16,7 @@ exclude = [
   "/.editorconfig",
   "/.github/",
   "/.gitignore",
+  "/AGENTS.md",
   "/Justfile",
   "/.markdownlint.json",
   "/.prettierrc.toml",
