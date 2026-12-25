@@ -1,14 +1,9 @@
 [package]
 name = "test-crate"
 version = "0.0.0"
-authors = [
-  "CreepySkeleton <creepy-skeleton@yandex.ru>",
-  "GnomedDev <david2005thomas@gmail.com>",
-  "gamma0987 <gamma0987@posteo.de>",
-]
 edition = "2021"
-publish = false
 license = "MIT OR Apache-2.0"
+publish = false
 
 [lib]
 path = "lib.rs"
@@ -22,4 +17,5 @@ syn = { version = "3", features = ["full"] }
 
 [lints.clippy]
 pedantic = { level = "warn", priority = -1 }
+
 module_name_repetitions = { level = "allow" }

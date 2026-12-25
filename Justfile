@@ -21,10 +21,10 @@ msrv := '1.61.0'
 fmt:
     cargo +nightly fmt --all
 
-# Check and fix format of toml files (Uses: 'taplo')
+# Check and fix format of toml files (Uses: 'tombi')
 [group('formatting')]
 fmt-toml:
-    taplo fmt
+    tombi fmt
 
 # Check and fix format of json and yaml files (Uses: 'prettier' or 'npx prettier')
 [group('formatting')]
@@ -40,10 +40,10 @@ fmt-all: fmt fmt-toml fmt-prettier
 check-fmt:
     cargo +nightly fmt --all --check
 
-# Check format of toml files with `taplo` (Uses: 'taplo')
+# Check format of toml files with `tombi` (Uses: 'tombi')
 [group('formatting')]
 check-fmt-toml:
-    taplo fmt --check --verbose
+    tombi fmt --check --verbose
 
 # Check format of json and yaml files (Uses: 'prettier' or 'npx prettier')
 [group('formatting')]
