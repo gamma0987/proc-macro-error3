@@ -33,7 +33,7 @@ syn2-error = ["dep:syn2"]
 syn3-error = ["dep:syn3"]
 
 [dependencies]
-proc-macro-error-attr3 = { path = "./proc-macro-error-attr", version = "=3.1.1" }
+proc-macro-error-attr3 = { path = "./proc-macro-error-attr", version = "=3.2.0" }
 proc-macro2.workspace = true
 quote.workspace = true
 syn2 = { package = "syn", version = "2.0.46", default-features = false, optional = true }
@@ -52,7 +52,7 @@ workspace = true
 members = ["proc-macro-error-attr", "test-crate"]
 
 [workspace.package]
-version = "3.1.1"
+version = "3.2.0"
 edition = "2021"
 rust-version = "1.71"
 repository = "https://github.com/gamma0987/proc-macro-error3"

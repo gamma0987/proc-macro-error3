@@ -1,0 +1,33 @@
+# spell-checker: ignore startswith
+name: Publish to crates.io
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+
+permissions:
+  contents: read
+  # Required by the trusted publishing of crates.io
+  id-token: write
+
+jobs:
+  publish:
+    name: Publish to crates.io
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      # The tag filter only checks the format of the tag, not its version
+      - name: Check that the tag matches the crate versions
+        run: |
+          cargo metadata --no-deps --format-version 1 |
+            jq -e --arg version "${GITHUB_REF_NAME#v}" '
+              [.packages[] | select(.name | startswith("proc-macro-error")) | .version]
+              | length == 2 and all(. == $version)'
+      - uses: rust-lang/crates-io-auth-action@v1
+        id: auth
+      - name: Publish proc-macro-error-attr3 and proc-macro-error3
+        run: cargo publish -p proc-macro-error-attr3 -p proc-macro-error3
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}

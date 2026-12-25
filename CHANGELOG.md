@@ -23,21 +23,31 @@ This project adheres to
 
 # Unreleased
 
+# v3.2.0 (2026-12-25)
+
+### Fixed
+
+- ([#18]): Preserve quotes, backslashes and newlines in the messages of
+  `syn::Error`s converted to a `Diagnostic`. Thanks to @JonathanLStoff
+
 ### Changed
 
-- ([#6]): Bump MSRV to 1.71.0
-- MSRV increases are no longer considered a breaking change and are released in
-  a minor version.
-- The span of a `syn::Error` converted to a `Diagnostic` no longer depends on
-  the exact token layout of `syn::Error::to_compile_error()`.
+- ([#6], [#20]): Bump MSRV to 1.71.0.
+- ([#20]): MSRV increases are no longer considered a breaking change and are
+  released in a minor version.
+- ([#21]): The span of a `syn::Error` converted to a `Diagnostic` no longer
+  depends on the exact token layout of `syn::Error::to_compile_error()`.
 
-[#6]: (https://github.com/gamma0987/proc-macro-error3/issues/6)
+[#6]: https://github.com/gamma0987/proc-macro-error3/issues/6
+[#18]: https://github.com/gamma0987/proc-macro-error3/pull/18
+[#20]: https://github.com/gamma0987/proc-macro-error3/pull/20
+[#21]: https://github.com/gamma0987/proc-macro-error3/pull/21
 
 # v3.1.1 (2026-08-30)
 
 - ([#16]): Exclude some files from published crates. Thanks to @musicinmybrain
 
-[#16]: (https://github.com/gamma0987/proc-macro-error3/pull/16)
+[#16]: https://github.com/gamma0987/proc-macro-error3/pull/16
 
 # v3.1.0 (2026-08-01)
 
@@ -47,7 +57,7 @@ This project adheres to
   remains available as a compatibility alias for `syn3-error`.
 - ([#12]): Bump minimal version of `proc-macro2` to 1.0.91.
 
-[#12]: (https://github.com/gamma0987/proc-macro-error3/pull/12)
+[#12]: https://github.com/gamma0987/proc-macro-error3/pull/12
 
 # v3.0.3 (2026-07-23)
 
@@ -55,7 +65,7 @@ This project adheres to
   remains compatible with 2.x, so no code changes within this crate were
   required.
 
-[#10]: (https://github.com/gamma0987/proc-macro-error3/pull/10)
+[#10]: https://github.com/gamma0987/proc-macro-error3/pull/10
 
 # v3.0.2 (2026-06-09)
 
@@ -67,8 +77,8 @@ This project adheres to
   call-site-spanned error message instead of panicking via
   `expect()`/`unwrap()`/`unreachable!()`.
 
-[#3]: (https://github.com/gamma0987/proc-macro-error3/pull/3)
-[#4]: (https://github.com/gamma0987/proc-macro-error3/pull/4)
+[#3]: https://github.com/gamma0987/proc-macro-error3/pull/3
+[#4]: https://github.com/gamma0987/proc-macro-error3/pull/4
 
 # v3.0.1 (2026-06-08)
 
