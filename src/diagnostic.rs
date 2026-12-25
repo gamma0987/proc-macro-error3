@@ -327,9 +327,8 @@ fn compile_error_span_range(tokens: TokenStream) -> Option<SpanRange> {
         ts.next()?;
     }
 
-    let group = match ts.next()? {
-        TokenTree::Group(group) => group,
-        _ => return None,
+    let TokenTree::Group(group) = ts.next()? else {
+        return None;
     };
 
     // Currently `syn` builds `compile_error!` invocations
@@ -344,9 +343,8 @@ fn compile_error_span_range(tokens: TokenStream) -> Option<SpanRange> {
         ts.next()?;
     }
 
-    let lit = match group.stream().into_iter().next()? {
-        TokenTree::Literal(lit) => lit,
-        _ => return None,
+    let TokenTree::Literal(lit) = group.stream().into_iter().next()? else {
+        return None;
     };
 
     Some(SpanRange {

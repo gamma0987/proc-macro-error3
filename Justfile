@@ -14,17 +14,17 @@ cspell_bin := ```
         echo -n cspell
     fi
     ```
-msrv := '1.61.0'
+msrv := '1.71.0'
 
 # Check and fix format of rust files (Uses: 'cargo +nightly')
 [group('formatting')]
 fmt:
     cargo +nightly fmt --all
 
-# Check and fix format of toml files (Uses: 'taplo')
+# Check and fix format of toml files (Uses: 'tombi')
 [group('formatting')]
 fmt-toml:
-    taplo fmt
+    tombi fmt
 
 # Check and fix format of json and yaml files (Uses: 'prettier' or 'npx prettier')
 [group('formatting')]
@@ -40,10 +40,10 @@ fmt-all: fmt fmt-toml fmt-prettier
 check-fmt:
     cargo +nightly fmt --all --check
 
-# Check format of toml files with `taplo` (Uses: 'taplo')
+# Check format of toml files with `tombi` (Uses: 'tombi')
 [group('formatting')]
 check-fmt-toml:
-    taplo fmt --check --verbose
+    tombi fmt --check --verbose
 
 # Check format of json and yaml files (Uses: 'prettier' or 'npx prettier')
 [group('formatting')]
@@ -69,7 +69,7 @@ lint:
 [group('lint')]
 lint-msrv:
     cargo +{{ msrv }} check --package proc-macro-error3 --lib \
-        --no-default-features --features syn2-error
+        --no-default-features --features syn2-error,syn3-error
 
 # Run cargo deny check (Uses: 'cargo-deny')
 [group('dependencies')]
